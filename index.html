@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Junta de Saneamiento de Itauguá Guazú</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #1e293b;
+      margin: 0;
+    }
+    .tab-btn {
+      transition: all 0.18s ease;
+    }
+    .tab-btn.active {
+      background-color: #ffffff;
+      color: #0369a1;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+    .leaflet-container {
+      font-family: 'Inter', system-ui, sans-serif;
+      z-index: 1;
+    }
+
+    /* Factura física oficial J.S.I.G. (tono celeste preimpreso + tinta negra) */
+    .jsig-invoice {
+      font-family: 'Inter', Arial, sans-serif;
+      color: #1e40af;
+      background: linear-gradient(180deg, #f4f9ff 0%, #eaf3ff 100%);
+      border: 1.5px solid #1d4ed8;
+      position: relative;
+      overflow: hidden;
+      min-width: 700px;
+      line-height: 1.45;
+    }
+    .jsig-val {
+      color: #0f172a;
+    }
+    .jsig-band {
+      background-color: #dbeafe;
+      color: #1e3a8a;
+    }
+    .jsig-watermark {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      opacity: 0.14;
+      z-index: 0;
+    }
+    .jsig-content {
+      position: relative;
+      z-index: 1;
+    }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 8mm;
+      }
+      html, body {
+        background: #ffffff !important;
+        height: auto !important;
+        overflow: visible !important;
+      }
+      #app-shell, #notice-modal, #toast-container, .print-modal-bar, .print-tip {
+        display: none !important;
+      }
+      #print-modal {
+        position: static !important;
+        display: block !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        height: auto !important;
+      }
+      #print-modal-box {
+        box-shadow: none !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+        border: none !important;
+        margin: 0 !important;
+      }
+      .invoice-scroll-wrap {
+        overflow: visible !important;
+      }
+      .jsig-invoice {
+        min-width: 0 !important;
+        width: 100% !important;
+        border: 1.5px solid #1d4ed8 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <div id="app-shell" class="min-h-screen flex flex-col">
+    <!-- Encabezado limpio -->
+    <header class="bg-sky-900 text-white">
+      <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5 text-sky-200" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight">
+              Junta de Saneamiento de Itauguá Guazú
+            </h1>
+            <p class="text-xs text-sky-200">
+              WhatsApp y Consultas: 0981 273 761 · RUC: 80028810-5
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 self-start md:self-auto">
+          <nav class="bg-sky-950/50 p-1 rounded-xl flex items-center gap-1" aria-label="Navegación principal">
+            <button type="button" data-tab="consulta" class="tab-btn active px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap">
+              <i data-lucide="search" class="w-4 h-4"></i>
+              <span>Estado de Cuenta</span>
+            </button>
+            <button type="button" data-tab="ubicaciones" class="tab-btn text-sky-100 hover:text-white px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap">
+              <i data-lucide="map-pin" class="w-4 h-4"></i>
+              <span>Ubicaciones</span>
+            </button>
+          </nav>
+
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-7 space-y-6">
+
+      <!-- APARTADO 1: BUSCAR ESTADO DE CUENTA (ROL USUARIO) -->
+      <section id="view-consulta" class="space-y-6">
+
+        <!-- Aviso amigable para activar notificaciones (dispara el permiso nativo con 1 clic) -->
+        <div id="notif-ask-box" class="hidden bg-sky-50 border border-sky-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+              <i data-lucide="bell" class="w-4 h-4"></i>
+            </div>
+            <p class="text-xs sm:text-sm text-sky-950 font-medium">
+              ¿Querés recibir avisos de cortes o comunicados de la Junta en este dispositivo?
+            </p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" id="btn-notif-dismiss" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-sky-100 transition">
+              Ahora no
+            </button>
+            <button type="button" id="btn-notif-allow" class="px-3.5 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold transition">
+              Activar notificaciones
+            </button>
+          </div>
+        </div>
+
+
+        <!-- Buscador simple y directo (inicia vacío) -->
+        <div class="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-sm">
+          <h2 class="text-lg sm:text-xl font-bold text-slate-900">
+            Consultar Estado de Cuenta
+          </h2>
+          <p class="text-sm text-slate-500 mt-1">
+            Ingresá tu número de Cédula para ver tu consumo y el monto a pagar.
+          </p>
+
+          <form id="search-form" class="mt-4 flex flex-col sm:flex-row gap-3">
+            <input
+              id="ci-input"
+              type="text"
+              inputmode="numeric"
+              placeholder="Ingresá tu N° de Cédula"
+              class="flex-1 px-4 py-3 rounded-xl border border-slate-300 focus:border-sky-600 focus:ring-2 focus:ring-sky-500/20 outline-none text-base text-slate-900 placeholder:text-slate-400"
+            />
+            <button
+              type="submit"
+              class="px-6 py-3 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-semibold text-sm sm:text-base flex items-center justify-center gap-2 transition shrink-0"
+            >
+              <i data-lucide="search" class="w-4 h-4"></i>
+              <span>Buscar</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Mensaje si no se encuentra -->
+        <div id="not-found-box" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-5 flex items-start gap-3">
+          <i data-lucide="alert-circle" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5"></i>
+          <div class="text-sm text-amber-900">
+            <p class="font-semibold">No se encontró esa Cédula.</p>
+            <p class="text-amber-800 mt-0.5">
+              Verificá el número ingresado. Consultas al <strong>0981 273 761</strong>.
+            </p>
+          </div>
+        </div>
+
+        <!-- Resultado (oculto hasta que el usuario busque su C.I.) -->
+        <div id="account-result" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+
+          <!-- Factura (2/3) -->
+          <div id="invoice-card" class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+            <div class="px-6 py-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 id="res-name" class="text-lg sm:text-xl font-bold text-slate-900">—</h3>
+                <p id="res-meta" class="text-sm text-slate-500 mt-0.5">—</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="res-status" class="px-3 py-1 rounded-full text-xs font-semibold">—</span>
+                <button
+                  type="button"
+                  id="btn-open-print"
+                  class="px-3.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-semibold flex items-center gap-1.5 transition"
+                >
+                  <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                  <span>Imprimir Factura</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="p-6 space-y-5">
+              <!-- Aviso individual de la Comisión para este usuario -->
+              <div id="res-user-notice" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs sm:text-sm text-rose-900 flex items-start gap-2.5">
+                <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
+                <div>
+                  <span class="font-bold">Aviso de la Comisión: </span>
+                  <span id="res-user-notice-text"></span>
+                </div>
+              </div>
+
+              <!-- Lectura y consumo -->
+              <div class="grid grid-cols-3 gap-3 text-center">
+                <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-100">
+                  <p class="text-xs text-slate-500">Lectura Anterior</p>
+                  <p id="res-prev" class="text-base sm:text-lg font-bold text-slate-800 mt-0.5">—</p>
+                </div>
+                <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-100">
+                  <p class="text-xs text-slate-500">Lectura Actual</p>
+                  <p id="res-curr" class="text-base sm:text-lg font-bold text-slate-800 mt-0.5">—</p>
+                </div>
+                <div class="bg-sky-50 rounded-xl p-3.5 border border-sky-100">
+                  <p class="text-xs text-sky-700 font-medium">Consumo Total</p>
+                  <p id="res-consumption" class="text-base sm:text-lg font-bold text-sky-900 mt-0.5">—</p>
+                </div>
+              </div>
+
+              <!-- Desglose simple -->
+              <div class="border border-slate-200 rounded-xl overflow-hidden">
+                <table class="w-full text-sm">
+                  <tbody id="res-breakdown" class="divide-y divide-slate-100"></tbody>
+                  <tfoot class="bg-slate-50 border-t border-slate-200">
+                    <tr>
+                      <td class="py-3 px-4 font-bold text-slate-900">Total sin comisión (Local / Transferencia)</td>
+                      <td id="res-total" class="py-3 px-4 text-right font-bold text-lg text-sky-800">—</td>
+                    </tr>
+                    <tr class="border-t border-slate-200/70 text-xs text-slate-600">
+                      <td class="py-2.5 px-4">Total con comisión en Boca de Cobranza (+ Gs. 2.000)</td>
+                      <td id="res-total-com" class="py-2.5 px-4 text-right font-semibold text-slate-700">—</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <span>Mínimo: 12 m³ (12.000 L) = Gs. 27.540</span>
+                <span id="res-due">Vencimiento: —</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Formas de Pago (1/3) -->
+          <div class="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-sm space-y-5">
+            <h3 class="text-base font-bold text-slate-900">Formas de Pago</h3>
+
+            <!-- Transferencia + WhatsApp -->
+            <div class="space-y-3 pb-5 border-b border-slate-100">
+              <p class="text-sm font-semibold text-slate-800">1. Transferencia Bancaria</p>
+              <div class="bg-slate-50 rounded-xl p-3.5 text-xs space-y-2 border border-slate-100">
+                <div class="flex justify-between items-center gap-2">
+                  <span class="text-slate-500">Alias / RUC:</span>
+                  <div class="flex items-center gap-1.5">
+                    <strong id="alias-val" class="text-slate-800">80028810-5</strong>
+                    <button type="button" id="btn-copy-alias" class="text-sky-700 hover:underline font-semibold">Copiar</button>
+                  </div>
+                </div>
+                <div class="flex justify-between items-center gap-2">
+                  <span class="text-slate-500">N° de Cuenta:</span>
+                  <div class="flex items-center gap-1.5">
+                    <strong id="account-val" class="text-slate-800">0100-458920-001</strong>
+                    <button type="button" id="btn-copy-account" class="text-sky-700 hover:underline font-semibold">Copiar</button>
+                  </div>
+                </div>
+              </div>
+              <p class="text-xs font-medium text-teal-800 bg-teal-50 border border-teal-100 rounded-lg px-3 py-2">
+                Nota: Favor enviar comprobante al WhatsApp.
+              </p>
+              <a
+                id="btn-whatsapp"
+                href="https://wa.me/595981273761"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="w-full py-2.5 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition"
+              >
+                <i data-lucide="message-circle" class="w-4 h-4"></i>
+                <span>Enviar comprobante al WhatsApp</span>
+              </a>
+            </div>
+
+            <!-- Presencial y Bocas -->
+            <div class="space-y-2">
+              <p class="text-sm font-semibold text-slate-800">2. Local o Boca de Cobranza</p>
+              <p class="text-xs text-slate-500 leading-relaxed">
+                Podés abonar en el local de la Junta (sin comisión) o en bocas de cobranza habilitadas (+ Gs. 2.000 de comisión) presentando tu N° de Cédula.
+              </p>
+              <button
+                type="button"
+                id="btn-go-map"
+                class="text-xs font-semibold text-sky-700 hover:text-sky-900 flex items-center gap-1 pt-1"
+              >
+                <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+                <span>Ver ubicaciones en el mapa &rarr;</span>
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- APARTADO 2: UBICACIONES (ROL USUARIO) -->
+      <section id="view-ubicaciones" class="hidden">
+        <div class="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-sm space-y-5">
+          <div>
+            <h2 class="text-lg sm:text-xl font-bold text-slate-900">Ubicaciones y Puntos de Cobranza</h2>
+            <p class="text-sm text-slate-500 mt-0.5">
+              Tocá cualquier punto de la lista para verlo en el mapa.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div id="locations-list" class="space-y-3"></div>
+            <div class="lg:col-span-2 rounded-2xl overflow-hidden border border-slate-200">
+              <div id="map" class="w-full h-[380px] sm:h-[430px] bg-slate-100"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- MODAL: VISTA PREVIA E IMPRESIÓN DE FACTURA FÍSICA J.S.I.G. -->
+  <div id="print-modal" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-sm overflow-y-auto p-3 sm:p-6">
+    <div id="print-modal-box" class="max-w-4xl mx-auto bg-white rounded-2xl shadow-2xl p-4 sm:p-6 space-y-3">
+      <div class="print-modal-bar flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Factura Oficial J.S.I.G.</h3>
+          <p class="text-xs text-slate-500">Vista previa exacta para imprimir o descargar</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            id="btn-download-png"
+            class="px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition"
+          >
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Descargar Imagen</span>
+          </button>
+          <button
+            type="button"
+            id="btn-do-print"
+            class="px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition"
+          >
+            <i data-lucide="printer" class="w-4 h-4"></i>
+            <span>Imprimir / PDF</span>
+          </button>
+          <button
+            type="button"
+            id="btn-close-print"
+            class="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs sm:text-sm font-semibold"
+          >
+            Cerrar
+          </button>
+        </div>
+      </div>
+
+      <p class="print-tip text-[11px] text-slate-500 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+        Si imprimís desde el celular y tu impresora está apagada, elegí <strong>Guardar como PDF</strong> en el selector de impresora o tocá <strong>Descargar Imagen</strong>.
+      </p>
+
+      <div class="invoice-scroll-wrap overflow-x-auto pb-1">
+        <div id="printable-invoice" class="jsig-invoice rounded-md p-5 text-[11px] leading-normal">
+          <div class="jsig-watermark">
+            <div class="text-center select-none flex flex-col items-center">
+              <div class="text-7xl font-extrabold tracking-widest text-sky-400">J.S.I.G.</div>
+            </div>
+          </div>
+
+          <div class="jsig-content space-y-2.5">
+            <div class="grid grid-cols-12 gap-3 items-stretch">
+              <div class="col-span-7 flex items-center gap-3">
+                <div class="w-16 h-16 shrink-0 flex items-center justify-center">
+                  <svg viewBox="0 0 80 80" class="w-16 h-16 text-blue-800" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <path d="M40 8 C40 8 18 35 18 50 A22 22 0 0 0 62 50 C62 35 40 8 40 8 Z" fill="#dbeafe" />
+                    <path d="M12 22 H26 V16 H32" stroke-linecap="round" />
+                    <text x="40" y="55" text-anchor="middle" font-size="11" font-weight="bold" fill="#1e3a8a" stroke="none">J.S.I.G.</text>
+                  </svg>
+                </div>
+                <div class="space-y-0.5">
+                  <div class="text-base font-extrabold tracking-tight text-blue-900">
+                    Junta de Saneamiento de Itauguá Guazú
+                  </div>
+                  <div class="italic font-semibold text-xs text-blue-800">
+                    "Al servicio de la comunidad"
+                  </div>
+                  <div class="text-[10px] text-blue-900">
+                    Ruta Marcial Samaniego Km. 5 ½ · Itauguá Guazú - Itauguá - Paraguay
+                  </div>
+                  <div class="text-[10px] font-semibold text-blue-900">
+                    Tel: 0294 - 321 674 · Cel: 0981 273 761
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-span-5 border border-blue-700 rounded p-2.5 text-center flex flex-col justify-between bg-white/60">
+                <div class="font-bold text-xs text-blue-900">R.U.C.: <span class="jsig-val">80028810 - 5</span></div>
+                <div class="text-[10px] text-blue-900">TIMBRADO N°: <span class="font-bold jsig-val">18814391</span></div>
+                <div class="text-[9px] text-blue-800">Inicio Vigencia: 01/01/2026 · Fin Vigencia: 31/12/2026</div>
+                <div class="border-t border-blue-700 pt-1.5 mt-1">
+                  <span class="font-extrabold text-xs tracking-wider text-blue-900">FACTURA</span>
+                  <span id="inv-num" class="ml-2 font-bold text-xs jsig-val">N° 001 - 001 0299746</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-12 border border-blue-700 rounded overflow-hidden bg-white/45">
+              <div class="col-span-7 p-2.5 border-r border-blue-700 space-y-1">
+                <div class="flex gap-4">
+                  <span><strong>CODIGO:</strong> <span id="inv-code" class="jsig-val font-semibold">719</span></span>
+                  <span><strong>RUC/CI N°:</strong> <span id="inv-ci" class="jsig-val font-semibold">—</span></span>
+                </div>
+                <div><strong>NOMBRE:</strong> <span id="inv-name" class="uppercase font-bold jsig-val">—</span></div>
+                <div><strong>DIRECCIÓN:</strong> <span id="inv-address" class="uppercase jsig-val">—</span></div>
+                <div><strong>BARRIO:</strong> <span class="uppercase jsig-val">ITAUGUÁ GUAZÚ</span></div>
+                <div><strong>CATEGORÍA:</strong> <span class="uppercase jsig-val">PARTICULAR</span></div>
+              </div>
+
+              <div class="col-span-5 p-2.5 space-y-1">
+                <div><strong>FECHA:</strong> <span id="inv-date" class="jsig-val">—</span></div>
+                <div><strong>FACTURA:</strong> <span class="jsig-val">CRÉDITO</span></div>
+                <div><strong>DOC/RUC N°:</strong> <span id="inv-doc" class="jsig-val">—</span></div>
+                <div><strong>MEDIDOR N°:</strong> <span id="inv-meter" class="font-bold jsig-val">—</span></div>
+                <div class="pt-0.5">
+                  <strong>VENCIMIENTO:</strong> <span id="inv-due" class="font-bold text-[11px] jsig-val">—</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-12 border border-blue-700 rounded overflow-hidden bg-white/45">
+              <div class="col-span-6 border-r border-blue-700 flex flex-col">
+                <div class="jsig-band font-bold text-center py-1.5 border-b border-blue-700">ESTADO DEL MEDIDOR</div>
+                <div class="grid grid-cols-4 text-center border-b border-blue-700 font-semibold text-[10px] py-1.5 bg-blue-50/70">
+                  <div></div>
+                  <div>ANTERIOR</div>
+                  <div>ACTUAL</div>
+                  <div>DIF. M3</div>
+                </div>
+                <div class="grid grid-cols-4 text-center py-1.5 font-bold text-xs border-b border-blue-200 jsig-val">
+                  <div class="text-[10px] font-semibold text-blue-900">LECTURA</div>
+                  <div id="inv-prev">—</div>
+                  <div id="inv-curr">—</div>
+                  <div id="inv-dif">—</div>
+                </div>
+                <div class="grid grid-cols-4 text-center py-1.5 text-[10px] border-b border-blue-700 jsig-val">
+                  <div class="font-semibold text-blue-900">FECHAS</div>
+                  <div>01/11/2026</div>
+                  <div>01/12/2026</div>
+                  <div>30 Días</div>
+                </div>
+
+                <div class="grid grid-cols-2 flex-1 text-[10px]">
+                  <div class="border-r border-blue-700 p-2 space-y-1">
+                    <div class="font-bold text-center border-b border-blue-200 pb-1 text-blue-900">CONSUMOS ANTERIORES</div>
+                    <div class="flex justify-between jsig-val"><span>11/2026</span><span>12 M3</span></div>
+                    <div class="flex justify-between jsig-val"><span>10/2026</span><span>11 M3</span></div>
+                    <div class="flex justify-between jsig-val"><span>09/2026</span><span>12 M3</span></div>
+                  </div>
+                  <div class="p-2 space-y-1">
+                    <div class="font-bold text-center border-b border-blue-200 pb-1 text-blue-900">SITUACIÓN</div>
+                    <div id="inv-sit-aldia" class="flex justify-between jsig-val"><span>Al día</span><span>[ ]</span></div>
+                    <div id="inv-sit-pend" class="flex justify-between jsig-val"><span>Pendiente</span><span>[ ]</span></div>
+                    <div id="inv-sit-venc" class="flex justify-between jsig-val"><span>Atrasado</span><span>[ ]</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-span-6 flex flex-col justify-between">
+                <div>
+                  <div class="jsig-band font-bold text-center py-1.5 border-b border-blue-700">CONSUMO EN M3 E IMPORTES</div>
+                  <div class="grid grid-cols-3 text-center border-b border-blue-700 font-semibold text-[10px] py-1.5 bg-blue-50/70">
+                    <div>MÍNIMO</div>
+                    <div>EXCEDENTE</div>
+                    <div>TOTAL</div>
+                  </div>
+                  <div class="grid grid-cols-3 text-center py-1.5 font-bold text-xs border-b border-blue-200 jsig-val">
+                    <div>12</div>
+                    <div id="inv-extra-m3">0</div>
+                    <div id="inv-total-m3">12</div>
+                  </div>
+                  <div class="grid grid-cols-3 text-center py-1.5 text-xs font-bold border-b border-blue-700 jsig-val">
+                    <div id="inv-min-gs">27.000</div>
+                    <div id="inv-extra-gs">0</div>
+                    <div id="inv-sub-gs">27.000</div>
+                  </div>
+                </div>
+
+                <div class="p-3 flex flex-col items-center justify-center">
+                  <svg viewBox="0 0 220 34" class="w-48 h-8 text-slate-900" aria-hidden="true">
+                    <rect x="4" y="2" width="2" height="30" fill="currentColor" />
+                    <rect x="8" y="2" width="1" height="30" fill="currentColor" />
+                    <rect x="12" y="2" width="3" height="30" fill="currentColor" />
+                    <rect x="18" y="2" width="1" height="30" fill="currentColor" />
+                    <rect x="22" y="2" width="2" height="30" fill="currentColor" />
+                    <rect x="27" y="2" width="4" height="30" fill="currentColor" />
+                    <rect x="34" y="2" width="1" height="30" fill="currentColor" />
+                    <rect x="38" y="2" width="2" height="30" fill="currentColor" />
+                    <rect x="43" y="2" width="1" height="30" fill="currentColor" />
+                    <rect x="47" y="2" width="3" height="30" fill="currentColor" />
+                    <rect x="53" y="2" width="2" height="30" fill="currentColor" />
+                    <rect x="58" y="2" width="1" height="30" fill="currentColor" />
+                    <rect x="62" y="2" width="3" height="30" fill="currentColor" />
+                    <rect x="68" y="2" width="2" height="30" fill="currentColor" />
+                    <rect x="73" y="2" width="1" height="30" fill="currentColor" />
+                    <rect x="77" y="2" width="4" height="30" fill="currentColor" />
+                    <rect x="84" y="2" width="1" height="30" fill="currentColor" />
+                    <rect x="88" y="2" width="2" height="30" fill="currentColor" />
+                    <rect x="93" y="2" width="3" height="30" fill="currentColor" />
+                    <rect x="99" y="2" width="1" height="30" fill="currentColor" />
+                    <rect x="103" y="2" width="2" height="30" fill="currentColor" />
+                    <rect x="108" y="2" width="1" height="30" fill="currentColor" />
+                    <rect x="112" y="2" width="3" height="30" fill="currentColor" />
+                    <rect x="118" y="2" width="2" height="30" fill="currentColor" />
+                    <rect x="123" y="2" width="1" height="30" fill="currentColor" />
+                    <rect x="127" y="2" width="4" height="30" fill="currentColor" />
+                    <rect x="134" y="2" width="2" height="30" fill="currentColor" />
+                    <rect x="139" y="2" width="1" height="30" fill="currentColor" />
+                    <rect x="143" y="2" width="2" height="30" fill="currentColor" />
+                    <rect x="148" y="2" width="3" height="30" fill="currentColor" />
+                    <rect x="154" y="2" width="1" height="30" fill="currentColor" />
+                    <rect x="158" y="2" width="2" height="30" fill="currentColor" />
+                    <rect x="163" y="2" width="4" height="30" fill="currentColor" />
+                    <rect x="170" y="2" width="1" height="30" fill="currentColor" />
+                    <rect x="174" y="2" width="2" height="30" fill="currentColor" />
+                    <rect x="179" y="2" width="3" height="30" fill="currentColor" />
+                    <rect x="185" y="2" width="1" height="30" fill="currentColor" />
+                    <rect x="189" y="2" width="2" height="30" fill="currentColor" />
+                    <rect x="194" y="2" width="3" height="30" fill="currentColor" />
+                    <rect x="200" y="2" width="1" height="30" fill="currentColor" />
+                    <rect x="204" y="2" width="2" height="30" fill="currentColor" />
+                    <rect x="209" y="2" width="3" height="30" fill="currentColor" />
+                  </svg>
+                  <span id="inv-barcode-text" class="text-[9px] tracking-widest jsig-val mt-0.5">0010010299746</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="border border-blue-700 rounded overflow-hidden bg-white/45">
+              <table class="w-full text-[10.5px]">
+                <thead class="jsig-band border-b border-blue-700">
+                  <tr>
+                    <th class="text-left py-1.5 px-2.5 border-r border-blue-700">Descripción de Mercaderías y/o Servicios</th>
+                    <th class="text-right py-1.5 px-2.5 border-r border-blue-700 w-24">Exentas</th>
+                    <th class="text-right py-1.5 px-2.5 border-r border-blue-700 w-24">Gravadas 5%</th>
+                    <th class="text-right py-1.5 px-2.5 w-24">Gravadas 10%</th>
+                  </tr>
+                </thead>
+                <tbody id="inv-rows" class="divide-y divide-blue-200 jsig-val"></tbody>
+                <tfoot class="border-t border-blue-700 bg-blue-100/60 font-bold">
+                  <tr>
+                    <td class="py-1.5 px-2.5 border-r border-blue-700 text-right text-blue-900">SUB-TOTAL:</td>
+                    <td id="inv-sum-exentas" class="py-1.5 px-2.5 border-r border-blue-700 text-right jsig-val">27.000</td>
+                    <td id="inv-sum-grav5" class="py-1.5 px-2.5 border-r border-blue-700 text-right jsig-val">540</td>
+                    <td class="py-1.5 px-2.5 text-right jsig-val">0</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            <div class="grid grid-cols-12 border border-blue-700 rounded overflow-hidden bg-white/45">
+              <div class="col-span-7 p-2.5 border-r border-blue-700 flex flex-col justify-between gap-2">
+                <div>
+                  <strong>TOTAL A PAGAR:</strong>
+                  <span id="inv-words" class="uppercase font-bold ml-1 jsig-val">—</span>
+                </div>
+                <div class="text-[9.5px] flex flex-wrap gap-x-4 pt-1.5 border-t border-blue-200">
+                  <span><strong>LIQUIDACIÓN DEL IVA (5%):</strong> <span class="jsig-val">0</span></span>
+                  <span><strong>(10%):</strong> <span class="jsig-val">0</span></span>
+                  <span><strong>COMISIÓN BOCA:</strong> <span class="jsig-val">Gs. 2.000</span></span>
+                </div>
+              </div>
+              <div class="col-span-5 p-2.5 space-y-1 bg-blue-50/60">
+                <div class="flex justify-between">
+                  <span class="font-bold">TOTAL:</span>
+                  <strong id="inv-tot-main" class="jsig-val">27.540</strong>
+                </div>
+                <div class="flex justify-between">
+                  <span>TOTAL A PAGAR SIN COMISIÓN:</span>
+                  <strong id="inv-tot-nocom" class="jsig-val">27.540</strong>
+                </div>
+                <div class="flex justify-between text-[11px] font-extrabold border-t border-blue-300 pt-1">
+                  <span>TOTAL A PAGAR CON COMISIÓN:</span>
+                  <span id="inv-tot-com" class="jsig-val">29.540</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="text-center text-[9px] text-blue-800 pt-0.5">
+              Original: Usuario · Duplicado: Archivo Tributario — Junta de Saneamiento de Itauguá Guazú
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: AVISO EMERGENTE DE LA COMISIÓN (SE MUESTRA TRAS BUSCAR C.I.) -->
+  <div id="notice-modal" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="notice-modal-card" class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div id="notice-modal-icon-box" class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
+            <i data-lucide="megaphone" class="w-5 h-5"></i>
+          </div>
+          <h3 id="notice-title" class="text-base font-bold text-slate-900">—</h3>
+        </div>
+        <button type="button" id="btn-close-notice" class="text-slate-400 hover:text-slate-600 p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p id="notice-text" class="text-sm text-slate-600 leading-relaxed">—</p>
+      <div class="flex justify-end pt-1">
+        <button type="button" id="btn-ok-notice" class="px-5 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-sm font-semibold transition">
+          Entendido
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 space-y-2"></div>
+
+  <script>
+    const MIN_M3 = 12;          // 12.000 litros
+    const BASE_EXENTA = 27000;  // Exentas en factura física
+    const BASE_APORTE = 540;    // Aporte / Gravadas 5%
+    const MIN_COST = 27540;     // Gs. 27.540
+    const EXTRA_COST_PER_M3 = 2500;
+    const BOCA_COMMISSION = 2000;
+    const STORAGE_USERS_KEY = "junta_itaugua_guasu_users_v2";
+    const STORAGE_NOTICE_KEY = "junta_itaugua_guasu_notice_v1";
+
+    const DEFAULT_USERS = [
+      {
+        ci: "4521890",
+        code: "719",
+        name: "Juan Carlos Benítez",
+        meter: "449954",
+        address: "Barrio San Isidro, Itauguá Guazú",
+        prevRead: 1240,
+        currRead: 1252,
+        due: "25/12/2026",
+        status: "Pendiente",
+        mora: 0,
+        notice: ""
+      },
+      {
+        ci: "3890124",
+        code: "720",
+        name: "María Elena González",
+        meter: "449955",
+        address: "Itauguá Guazú",
+        prevRead: 865,
+        currRead: 875,
+        due: "25/12/2026",
+        status: "Al Día",
+        mora: 0,
+        notice: ""
+      },
+      {
+        ci: "2145678",
+        code: "721",
+        name: "Ramón Alberto Villalba",
+        meter: "449956",
+        address: "Ruta Marcial Samaniego Km 5 ½",
+        prevRead: 2110,
+        currRead: 2128,
+        due: "10/12/2026",
+        status: "Vencido",
+        mora: 5000,
+        notice: "Cuenta con atraso. Favor regularizar antes del 20/12 para evitar corte."
+      }
+    ];
+
+    const DEFAULT_NOTICE = {
+      active: true,
+      type: "info",
+      title: "Aviso de la Comisión Directiva",
+      text: "Limpieza programada de tanque este jueves 17/12 de 08:00 a 11:00 hs. Tomar recaudos."
+    };
+
+    const COLLECTION_POINTS = [
+      {
+        id: "sede",
+        name: "Junta de Saneamiento — Sede Central",
+        type: "Local Propio (Sin comisión)",
+        address: "Ruta Marcial Samaniego Km. 5 ½, Itauguá Guazú",
+        hours: "Lun a Vie 07:00–13:00 · Sáb 07:00–12:00",
+        coords: [-25.4092, -57.3555]
+      },
+      {
+        id: "boca1",
+        name: "Boca de Cobranza — Zona Hospital Nacional",
+        type: "Aquí Pago (+ Gs. 2.000 comisión)",
+        address: "Av. Marcial Samaniego c/ Acceso Hospital",
+        hours: "Lun a Sáb 08:00–19:00",
+        coords: [-25.4158, -57.3492]
+      },
+      {
+        id: "boca2",
+        name: "Boca de Cobranza — Barrio San Isidro",
+        type: "Pago Express (+ Gs. 2.000 comisión)",
+        address: "Barrio San Isidro, Itauguá Guazú",
+        hours: "Lun a Dom 07:30–20:30",
+        coords: [-25.4035, -57.3478]
+      },
+      {
+        id: "boca3",
+        name: "Boca de Cobranza — Centro de Itauguá",
+        type: "Infonet / Pronet (+ Gs. 2.000 comisión)",
+        address: "Ruta PY02 Mariscal Estigarribia, Centro",
+        hours: "Lun a Sáb 08:00–18:00",
+        coords: [-25.3926, -57.3542]
+      }
+    ];
+
+    function loadFromHash() {
+      try {
+        if (window.location.hash && window.location.hash.startsWith("#data=")) {
+          const b64 = window.location.hash.slice(6);
+          const json = decodeURIComponent(escape(atob(b64)));
+          const payload = JSON.parse(json);
+          if (payload && Array.isArray(payload.users)) {
+            localStorage.setItem(STORAGE_USERS_KEY, JSON.stringify(payload.users));
+          }
+          if (payload && payload.notice) {
+            localStorage.setItem(STORAGE_NOTICE_KEY, JSON.stringify(payload.notice));
+          }
+          if (window.history && window.history.replaceState) {
+            window.history.replaceState(null, "", window.location.pathname + window.location.search);
+          }
+        }
+      } catch (e) {}
+    }
+    loadFromHash();
+    const firebaseConfig = {
+      apiKey: "AIzaSyAkGihj5DfkFF0EOVMuFHF2LA8nUOpHw8E",
+      authDomain: "juntadesaneamiento-c908c.firebaseapp.com",
+      projectId: "juntadesaneamiento-c908c",
+      storageBucket: "juntadesaneamiento-c908c.firebasestorage.app",
+      messagingSenderId: "870374897510",
+      appId: "1:870374897510:web:16ab6bb74bff3ac81efaa7"
+    };
+    let db = null;
+    try {
+      if (window.firebase) {
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        db = firebase.firestore();
+      }
+    } catch (err) {}
+    let users = loadUsers();
+    let generalNotice = loadNotice();
+    let currentUser = null;
+    let leafletMap = null;
+    const markersById = {};
+
+    function loadUsers() {
+      try {
+        const saved = localStorage.getItem(STORAGE_USERS_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_USERS));
+    }
+
+    function saveUsers() {
+      try {
+        localStorage.setItem(STORAGE_USERS_KEY, JSON.stringify(users));
+      } catch (e) {}
+    }
+
+    function loadNotice() {
+      try {
+        const saved = localStorage.getItem(STORAGE_NOTICE_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_NOTICE));
+    }
+
+    function saveNotice() {
+      try {
+        localStorage.setItem(STORAGE_NOTICE_KEY, JSON.stringify(generalNotice));
+      } catch (e) {}
+    }
+
+    function normalizeCI(val) {
+      return String(val || "").replace(/\D/g, "");
+    }
+
+    function formatCI(ci) {
+      const clean = normalizeCI(ci);
+      return clean ? Number(clean).toLocaleString("es-PY") : "";
+    }
+
+    function formatNum(n) {
+      return Number(n).toLocaleString("es-PY");
+    }
+
+    function formatGs(amount) {
+      return "Gs. " + formatNum(amount);
+    }
+
+    function calculateBill(user) {
+      const consumption = Math.max(0, Number(user.currRead) - Number(user.prevRead));
+      const extraM3 = Math.max(0, consumption - MIN_M3);
+      const extraCost = extraM3 * EXTRA_COST_PER_M3;
+      const mora = Number(user.mora || 0);
+      const exentas = BASE_EXENTA + extraCost + mora;
+      const grav5 = BASE_APORTE;
+      const total = exentas + grav5;
+      return { consumption, extraM3, extraCost, mora, exentas, grav5, total };
+    }
+
+    function numberToWordsEs(num) {
+      num = Math.floor(Number(num) || 0);
+      if (num === 0) return "CERO";
+      const units = ["", "UN", "DOS", "TRES", "CUATRO", "CINCO", "SEIS", "SIETE", "OCHO", "NUEVE"];
+      const teens = ["DIEZ", "ONCE", "DOCE", "TRECE", "CATORCE", "QUINCE", "DIECISEIS", "DIECISIETE", "DIECIOCHO", "DIECINUEVE"];
+      const tens = ["", "", "VEINTE", "TREINTA", "CUARENTA", "CINCUENTA", "SESENTA", "SETENTA", "OCHENTA", "NOVENTA"];
+      const hundreds = ["", "CIENTO", "DOSCIENTOS", "TRESCIENTOS", "CUATROCIENTOS", "QUINIENTOS", "SEISCIENTOS", "SETECIENTOS", "OCHOCIENTOS", "NOVECIENTOS"];
+
+      function convertBelow1000(n) {
+        if (n === 0) return "";
+        if (n === 100) return "CIEN";
+        let out = "";
+        const h = Math.floor(n / 100);
+        const r = n % 100;
+        if (h > 0) out += hundreds[h] + (r > 0 ? " " : "");
+        if (r >= 10 && r < 20) {
+          out += teens[r - 10];
+        } else if (r > 20 && r < 30) {
+          out += "VEINTI" + units[r - 20];
+        } else {
+          const t = Math.floor(r / 10);
+          const u = r % 10;
+          if (t > 0) out += tens[t] + (u > 0 ? " Y " : "");
+          if (u > 0) out += units[u];
+        }
+        return out.trim();
+      }
+
+      const thousands = Math.floor(num / 1000);
+      const rest = num % 1000;
+      let res = "";
+      if (thousands > 0) {
+        res += thousands === 1 ? "MIL" : convertBelow1000(thousands) + " MIL";
+        if (rest > 0) res += " ";
+      }
+      if (rest > 0) res += convertBelow1000(rest);
+      return res.trim();
+    }
+
+    function showToast(msg) {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      el.className = "bg-slate-900 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg";
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 2800);
+    }
+
+    function copyText(text, label) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(`${label} copiado`)).catch(() => fallbackCopy(text, label));
+      } else {
+        fallbackCopy(text, label);
+      }
+    }
+
+    function fallbackCopy(text, label) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast(`${label} copiado`);
+      } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    function showGeneralNoticeModal() {
+      if (!generalNotice || !generalNotice.active || !generalNotice.text.trim()) return;
+      const iconStyles = {
+        info: "bg-sky-100 text-sky-700",
+        warning: "bg-amber-100 text-amber-700",
+        urgent: "bg-rose-100 text-rose-700"
+      };
+      const borderStyles = {
+        info: "border-sky-200",
+        warning: "border-amber-200",
+        urgent: "border-rose-200"
+      };
+      document.getElementById("notice-modal-icon-box").className =
+        `w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${iconStyles[generalNotice.type] || iconStyles.info}`;
+      document.getElementById("notice-modal-card").className =
+        `bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border space-y-4 ${borderStyles[generalNotice.type] || borderStyles.info}`;
+      document.getElementById("notice-title").textContent = generalNotice.title || "Aviso de la Comisión Directiva";
+      document.getElementById("notice-text").textContent = generalNotice.text;
+      document.getElementById("notice-modal").classList.remove("hidden");
+    }
+
+    function getStatusStyle(status) {
+      if (status === "Al Día") return "bg-emerald-100 text-emerald-800";
+      if (status === "Vencido") return "bg-rose-100 text-rose-800";
+      return "bg-amber-100 text-amber-800";
+    }
+
+    function renderAccount(user) {
+      const notFound = document.getElementById("not-found-box");
+      const result = document.getElementById("account-result");
+
+      if (!user) {
+        notFound.classList.remove("hidden");
+        result.classList.add("hidden");
+        return;
+      }
+
+      notFound.classList.add("hidden");
+      result.classList.remove("hidden");
+
+      const bill = calculateBill(user);
+
+      document.getElementById("res-name").textContent = user.name;
+      document.getElementById("res-meta").textContent = `C.I. ${formatCI(user.ci)} · Medidor ${user.meter} · ${user.address}`;
+      document.getElementById("res-prev").textContent = `${user.prevRead} m³`;
+      document.getElementById("res-curr").textContent = `${user.currRead} m³`;
+      document.getElementById("res-consumption").textContent = `${bill.consumption} m³ (${formatNum(bill.consumption * 1000)} L)`;
+      document.getElementById("res-due").textContent = `Vencimiento: ${user.due}`;
+
+      const badge = document.getElementById("res-status");
+      badge.textContent = user.status;
+      badge.className = `px-3 py-1 rounded-full text-xs font-semibold ${getStatusStyle(user.status)}`;
+
+      const userNoticeBox = document.getElementById("res-user-notice");
+      if (user.notice && user.notice.trim()) {
+        document.getElementById("res-user-notice-text").textContent = user.notice;
+        userNoticeBox.classList.remove("hidden");
+      } else {
+        userNoticeBox.classList.add("hidden");
+      }
+
+      const tbody = document.getElementById("res-breakdown");
+      tbody.innerHTML = `
+        <tr>
+          <td class="py-3 px-4 text-slate-700">Consumo mínimo (hasta 12 m³ / 12.000 L)</td>
+          <td class="py-3 px-4 text-right font-semibold text-slate-900">${formatGs(MIN_COST)}</td>
+        </tr>
+      `;
+
+      if (bill.extraM3 > 0) {
+        tbody.innerHTML += `
+          <tr>
+            <td class="py-3 px-4 text-slate-700">Excedente (${bill.extraM3} m³ adicionales)</td>
+            <td class="py-3 px-4 text-right font-semibold text-slate-900">${formatGs(bill.extraCost)}</td>
+          </tr>
+        `;
+      }
+
+      if (bill.mora > 0) {
+        tbody.innerHTML += `
+          <tr>
+            <td class="py-3 px-4 text-rose-700">Recargo por mora</td>
+            <td class="py-3 px-4 text-right font-semibold text-rose-700">${formatGs(bill.mora)}</td>
+          </tr>
+        `;
+      }
+
+      const finalAmount = user.status === "Al Día" ? 0 : bill.total;
+      document.getElementById("res-total").textContent =
+        user.status === "Al Día" ? "Gs. 0 (Pagado)" : formatGs(finalAmount);
+      document.getElementById("res-total-com").textContent =
+        user.status === "Al Día" ? "Gs. 0 (Pagado)" : formatGs(finalAmount + BOCA_COMMISSION);
+
+      const waMsg = encodeURIComponent(
+        `Hola Junta de Saneamiento Itauguá Guazú, envío comprobante de pago.\nTitular: ${user.name}\nC.I.: ${formatCI(user.ci)}\nMedidor: ${user.meter}\nMonto: ${formatGs(finalAmount)}`
+      );
+      document.getElementById("btn-whatsapp").href = `https://wa.me/595981273761?text=${waMsg}`;
+    }
+
+    function populatePrintableInvoice(user) {
+      if (!user) return;
+      const bill = calculateBill(user);
+      const isPaid = user.status === "Al Día";
+      const totalNoCom = isPaid ? 0 : bill.total;
+      const totalCom = isPaid ? 0 : bill.total + BOCA_COMMISSION;
+      const codeStr = String(user.code || "746").padStart(3, "0");
+
+      document.getElementById("inv-code").textContent = user.code || "719";
+      document.getElementById("inv-ci").textContent = formatCI(user.ci);
+      document.getElementById("inv-doc").textContent = formatCI(user.ci);
+      document.getElementById("inv-name").textContent = user.name;
+      document.getElementById("inv-address").textContent = user.address;
+      document.getElementById("inv-date").textContent = "14/12/2026";
+      document.getElementById("inv-meter").textContent = user.meter;
+      document.getElementById("inv-due").textContent = user.due;
+      document.getElementById("inv-num").textContent = `N° 001 - 001 0299${codeStr}`;
+      document.getElementById("inv-barcode-text").textContent = `0010010299${codeStr}`;
+
+      document.getElementById("inv-sit-aldia").innerHTML = `<span>Al día</span><span>${user.status === "Al Día" ? "[X]" : "[ ]"}</span>`;
+      document.getElementById("inv-sit-pend").innerHTML = `<span>Pendiente</span><span>${user.status === "Pendiente" ? "[X]" : "[ ]"}</span>`;
+      document.getElementById("inv-sit-venc").innerHTML = `<span>Atrasado</span><span>${user.status === "Vencido" ? "[X]" : "[ ]"}</span>`;
+
+      document.getElementById("inv-prev").textContent = formatNum(user.prevRead);
+      document.getElementById("inv-curr").textContent = formatNum(user.currRead);
+      document.getElementById("inv-dif").textContent = formatNum(bill.consumption);
+
+      document.getElementById("inv-extra-m3").textContent = formatNum(bill.extraM3);
+      document.getElementById("inv-total-m3").textContent = formatNum(Math.max(MIN_M3, bill.consumption));
+      document.getElementById("inv-min-gs").textContent = formatNum(BASE_EXENTA);
+      document.getElementById("inv-extra-gs").textContent = formatNum(bill.extraCost);
+      document.getElementById("inv-sub-gs").textContent = formatNum(BASE_EXENTA + bill.extraCost);
+
+      const rows = document.getElementById("inv-rows");
+      rows.innerHTML = `
+        <tr>
+          <td class="py-1.5 px-2 border-r border-blue-700">Consumo mínimo de agua (hasta 12 m³)</td>
+          <td class="py-1.5 px-2 border-r border-blue-700 text-right">${formatNum(BASE_EXENTA)}</td>
+          <td class="py-1.5 px-2 border-r border-blue-700 text-right">0</td>
+          <td class="py-1.5 px-2 text-right">0</td>
+        </tr>
+        <tr>
+          <td class="py-1.5 px-2 border-r border-blue-700">Aporte / Ley ERSSAN</td>
+          <td class="py-1.5 px-2 border-r border-blue-700 text-right">0</td>
+          <td class="py-1.5 px-2 border-r border-blue-700 text-right">${formatNum(BASE_APORTE)}</td>
+          <td class="py-1.5 px-2 text-right">0</td>
+        </tr>
+      `;
+
+      if (bill.extraM3 > 0) {
+        rows.innerHTML += `
+          <tr>
+            <td class="py-1.5 px-2 border-r border-blue-700">Excedente de consumo (${bill.extraM3} m³)</td>
+            <td class="py-1.5 px-2 border-r border-blue-700 text-right">${formatNum(bill.extraCost)}</td>
+            <td class="py-1.5 px-2 border-r border-blue-700 text-right">0</td>
+            <td class="py-1.5 px-2 text-right">0</td>
+          </tr>
+        `;
+      }
+
+      if (bill.mora > 0) {
+        rows.innerHTML += `
+          <tr>
+            <td class="py-1.5 px-2 border-r border-blue-700">Recargo por mora</td>
+            <td class="py-1.5 px-2 border-r border-blue-700 text-right">${formatNum(bill.mora)}</td>
+            <td class="py-1.5 px-2 border-r border-blue-700 text-right">0</td>
+            <td class="py-1.5 px-2 text-right">0</td>
+          </tr>
+        `;
+      }
+
+      document.getElementById("inv-sum-exentas").textContent = formatNum(bill.exentas);
+      document.getElementById("inv-sum-grav5").textContent = formatNum(bill.grav5);
+      document.getElementById("inv-tot-main").textContent = formatNum(totalNoCom);
+      document.getElementById("inv-tot-nocom").textContent = formatNum(totalNoCom);
+      document.getElementById("inv-tot-com").textContent = formatNum(totalCom);
+      document.getElementById("inv-words").textContent = numberToWordsEs(totalNoCom) + " GUARANÍES";
+    }
+
+    function selectByCI(rawCI) {
+      const clean = normalizeCI(rawCI);
+      const found = users.find((u) => normalizeCI(u.ci) === clean) || null;
+      currentUser = found;
+      renderAccount(found);
+      if (found) showGeneralNoticeModal();
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle("active", active);
+        btn.classList.toggle("text-sky-100", !active);
+      });
+
+      document.getElementById("view-consulta").classList.toggle("hidden", tabName !== "consulta");
+      document.getElementById("view-ubicaciones").classList.toggle("hidden", tabName !== "ubicaciones");
+
+      if (tabName === "ubicaciones") {
+        initMap();
+        setTimeout(() => {
+          if (leafletMap) leafletMap.invalidateSize();
+        }, 120);
+      }
+    }
+
+    function initMap() {
+      if (leafletMap) return;
+      leafletMap = L.map("map").setView([-25.4075, -57.3525], 14);
+      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+        attribution: "Tiles &copy; Esri",
+        maxZoom: 19
+      }).addTo(leafletMap);
+
+      COLLECTION_POINTS.forEach((pt) => {
+        const marker = L.marker(pt.coords).addTo(leafletMap);
+        marker.bindPopup(`
+          <div style="min-width:180px">
+            <strong style="color:#0c4a6e;font-size:13px">${pt.name}</strong><br/>
+            <span style="font-size:11px;color:#0369a1;font-weight:600">${pt.type}</span><br/>
+            <span style="font-size:11px;color:#475569">${pt.address}</span><br/>
+            <span style="font-size:11px;color:#334155">${pt.hours}</span>
+          </div>
+        `);
+        markersById[pt.id] = marker;
+      });
+
+      renderLocationsList();
+    }
+
+    function renderLocationsList() {
+      const list = document.getElementById("locations-list");
+      list.innerHTML = "";
+      COLLECTION_POINTS.forEach((pt) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "w-full text-left p-4 rounded-xl border border-slate-200 hover:border-sky-400 hover:bg-sky-50/40 transition space-y-1";
+        btn.innerHTML = `
+          <span class="text-[11px] font-semibold text-sky-700">${pt.type}</span>
+          <h3 class="text-sm font-bold text-slate-900">${pt.name}</h3>
+          <p class="text-xs text-slate-500">${pt.address}</p>
+          <p class="text-[11px] text-slate-400">${pt.hours}</p>
+        `;
+        btn.addEventListener("click", () => {
+          if (!leafletMap) return;
+          leafletMap.setView(pt.coords, 16);
+          markersById[pt.id].openPopup();
+        });
+        list.appendChild(btn);
+      });
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      if (window.lucide) window.lucide.createIcons();
+
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      const closeNoticeModal = () => document.getElementById("notice-modal").classList.add("hidden");
+      document.getElementById("btn-close-notice").addEventListener("click", closeNoticeModal);
+      document.getElementById("btn-ok-notice").addEventListener("click", closeNoticeModal);
+
+      // Actualización en vivo sin recargar la página (cuando admin.html publica un aviso o lectura en otra pestaña)
+      function handleLiveSync(newNotice, newUsers) {
+        if (newNotice) {
+          const changed = !generalNotice || newNotice.updatedAt !== generalNotice.updatedAt || newNotice.text !== generalNotice.text;
+          generalNotice = newNotice;
+          if (changed && generalNotice.active && generalNotice.text.trim()) {
+            showGeneralNoticeModal();
+            try {
+              if ("Notification" in window && Notification.permission === "granted") {
+                new Notification(generalNotice.title || "Aviso Junta de Saneamiento", {
+                  body: generalNotice.text
+                });
+              }
+            } catch (err) {}
+          }
+        }
+        if (Array.isArray(newUsers)) {
+          users = newUsers;
+          if (currentUser) {
+            const updated = users.find((u) => normalizeCI(u.ci) === normalizeCI(currentUser.ci));
+            if (updated) {
+              currentUser = updated;
+              renderAccount(updated);
+            }
+          }
+        }
+      }
+
+      window.addEventListener("storage", (e) => {
+        try {
+          if (e.key === STORAGE_NOTICE_KEY && e.newValue) {
+            handleLiveSync(JSON.parse(e.newValue), null);
+          }
+          if (e.key === STORAGE_USERS_KEY && e.newValue) {
+            handleLiveSync(null, JSON.parse(e.newValue));
+          }
+        } catch (err) {}
+      });
+
+      try {
+        if (typeof BroadcastChannel !== "undefined") {
+          const ch = new BroadcastChannel("jsig_live_updates");
+          ch.onmessage = (ev) => {
+            if (ev.data && ev.data.type === "notice") handleLiveSync(ev.data.notice, null);
+            if (ev.data && ev.data.type === "users") handleLiveSync(null, ev.data.users);
+          };
+        }
+      } catch (err) {}
+
+      document.getElementById("search-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const val = document.getElementById("ci-input").value;
+        if (!normalizeCI(val)) {
+          showToast("Ingresá un número de Cédula.");
+          return;
+        }
+        selectByCI(val);
+      });
+
+      // Modal de impresión de factura física
+      const printModal = document.getElementById("print-modal");
+      document.getElementById("btn-open-print").addEventListener("click", () => {
+        populatePrintableInvoice(currentUser);
+        printModal.classList.remove("hidden");
+      });
+      document.getElementById("btn-close-print").addEventListener("click", () => printModal.classList.add("hidden"));
+      document.getElementById("btn-do-print").addEventListener("click", () => window.print());
+
+      document.getElementById("btn-download-png").addEventListener("click", () => {
+        const el = document.getElementById("printable-invoice");
+        if (typeof window.html2canvas !== "function") {
+          showToast("Usá el botón Imprimir / PDF.");
+          return;
+        }
+        showToast("Generando imagen de factura...");
+        window.html2canvas(el, { scale: 2, backgroundColor: "#f4f9ff" }).then((canvas) => {
+          const link = document.createElement("a");
+          link.download = `factura-${currentUser ? currentUser.ci : "jsig"}.png`;
+          link.href = canvas.toDataURL("image/png");
+          link.click();
+        }).catch(() => {
+          showToast("No se pudo descargar. Usá Imprimir / PDF.");
+        });
+      });
+
+      document.getElementById("btn-copy-alias").addEventListener("click", () => copyText(document.getElementById("alias-val").textContent.trim(), "RUC / Alias"));
+      document.getElementById("btn-copy-account").addEventListener("click", () => copyText(document.getElementById("account-val").textContent.trim(), "N° de Cuenta"));
+      document.getElementById("btn-go-map").addEventListener("click", () => switchTab("ubicaciones"));
+
+      // Escucha en tiempo real desde Firebase Firestore (actualiza avisos y lecturas sin recargar)
+      if (db) {
+        let firstNoticeSnap = true;
+        db.collection("config").doc("general_notice").onSnapshot((doc) => {
+          if (!doc.exists) {
+            firstNoticeSnap = false;
+            return;
+          }
+          const data = doc.data();
+          if (firstNoticeSnap) {
+            firstNoticeSnap = false;
+            generalNotice = data;
+            try { localStorage.setItem(STORAGE_NOTICE_KEY, JSON.stringify(data)); } catch (e) {}
+            return;
+          }
+          handleLiveSync(data, null);
+        }, () => {});
+
+        db.collection("usuarios").onSnapshot((snap) => {
+          if (snap.empty) return;
+          const cloudUsers = [];
+          snap.forEach((doc) => cloudUsers.push(doc.data()));
+          if (cloudUsers.length > 0) {
+            handleLiveSync(null, cloudUsers);
+          }
+        }, () => {});
+      }
+
+      // Mostrar solicitud de notificaciones al entrar si todavía no se decidió
+      const notifBox = document.getElementById("notif-ask-box");
+      try {
+        if ("Notification" in window && window.isSecureContext && Notification.permission === "default") {
+          notifBox.classList.remove("hidden");
+        }
+      } catch (err) {}
+
+      document.getElementById("btn-notif-dismiss").addEventListener("click", () => {
+        notifBox.classList.add("hidden");
+      });
+
+      document.getElementById("btn-notif-allow").addEventListener("click", () => {
+        if (!("Notification" in window)) return;
+        Notification.requestPermission().then((perm) => {
+          notifBox.classList.add("hidden");
+          if (perm === "granted") {
+            showToast("Notificaciones activadas.");
+          }
+        }).catch(() => {
+          notifBox.classList.add("hidden");
+        });
+      });
+    });
+  </script>
+</body>
+</html>
